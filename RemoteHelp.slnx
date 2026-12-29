@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RemoteHelp.App/RemoteHelp.App.csproj" />
+    <Project Path="src/RemoteHelp.Core/RemoteHelp.Core.csproj" />
+    <Project Path="src/RemoteHelp.Network/RemoteHelp.Network.csproj" />
+    <Project Path="src/RemoteHelp.Windows/RemoteHelp.Windows.csproj" />
+  </Folder>
+</Solution>

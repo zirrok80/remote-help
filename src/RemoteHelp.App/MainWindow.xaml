@@ -1,0 +1,103 @@
+﻿<Window x:Class="RemoteHelp.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Remote Help · Tailscale" Width="480" MinWidth="360" MinHeight="180" SizeToContent="Height" ResizeMode="CanMinimize"
+        Background="#F4F7FA" Foreground="#162C43" FontFamily="Segoe UI" FontSize="15"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style x:Key="Action" TargetType="Button">
+            <Setter Property="Background" Value="#05665F"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Padding" Value="18,13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.88"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="24">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel x:Name="Setup">
+        <DockPanel Margin="0,0,0,22">
+            <TextBlock Text="Remote Help" FontSize="26" FontWeight="SemiBold"/>
+            <TextBlock x:Name="StateLabel" Text="Offline" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#526477"/>
+        </DockPanel>
+        <StackPanel x:Name="Advanced">
+        <TextBlock Text="Welche Rolle hat dieser PC?" Margin="0,0,0,12"/>
+        <UniformGrid x:Name="Roles" Columns="2" Margin="-4,0">
+            <UniformGrid.Resources>
+                <Style TargetType="RadioButton">
+                    <Setter Property="Margin" Value="4"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Card" Background="White" BorderBrush="#CBD6DE" BorderThickness="2" CornerRadius="9" Padding="12,18">
+                                    <ContentPresenter HorizontalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Card" Property="BorderBrush" Value="#08766E"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="#086B64"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </UniformGrid.Resources>
+            <RadioButton x:Name="Helper" Content="Hilfe geben" IsChecked="True"/>
+            <RadioButton x:Name="Guest" Content="Hilfe erhalten"/>
+        </UniformGrid>
+        <StackPanel x:Name="ConnectionOptions" Margin="0,18,0,10">
+            <CheckBox x:Name="Local" Content="Lokaler Hyper-V-Test" Checked="ModeChanged" Unchecked="ModeChanged"/>
+            <TextBlock x:Name="TargetLabel" TextWrapping="Wrap" Margin="0,12,0,6"/>
+            <TextBox x:Name="Address" Padding="8"/>
+            <TextBox x:Name="PeerName" Padding="8"/>
+                </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="Simple" Visibility="Collapsed">
+            <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="23" TextWrapping="Wrap"/>
+            <TextBlock x:Name="Description" Foreground="#324C60" TextWrapping="Wrap" FontSize="16" LineHeight="24" Margin="0,10,0,20"/>
+        </StackPanel>
+        <Button x:Name="Start" Style="{StaticResource Action}" Content="Bildschirmverbindung starten" Click="StartClick" Padding="16,14" Background="#076A65" Foreground="White"/>
+        <Button x:Name="TestButton" Click="TestClick" Padding="5" Margin="0,6,0,0" Content="Nur Verbindung testen"/>
+        </StackPanel>
+        <Image Focusable="True" KeyboardNavigation.IsTabStop="False" PreviewKeyDown="TypeKey" PreviewTextInput="TypeText" IsKeyboardFocusedChanged="KeyboardFocusChanged" MouseMove="MovePointer" MouseDown="PressPointer" MouseUp="ReleasePointer" MouseWheel="ScrollPointer" LostMouseCapture="LostPointer" Grid.Row="1" x:Name="Picture" Stretch="Uniform" Visibility="Collapsed"/>
+        <StackPanel Grid.Row="2">
+            <StackPanel x:Name="Approval" Visibility="Collapsed">
+                <TextBlock x:Name="Question" Text="Stimmt dieser Code auf beiden PCs überein?" TextWrapping="Wrap"/>
+                <TextBlock x:Name="Code" FontSize="24" FontFamily="Consolas" Margin="0,10"/>
+                <CheckBox x:Name="AllowMouse" Visibility="Collapsed" Margin="0,6,0,14" Content="Maussteuerung für diese Sitzung erlauben"/>
+                <CheckBox x:Name="AllowKeyboard" Visibility="Collapsed" Margin="0,0,0,14" Content="Tastatur für diese Sitzung erlauben"/>
+                <Button Style="{StaticResource Action}" x:Name="Approve" Click="ApproveClick" Padding="8"/>
+            </StackPanel>
+            <TextBlock x:Name="Result" Margin="0,12,0,6" TextWrapping="Wrap" Text="Zuerst auf dem Host starten, dann in der VM."/>
+            <DockPanel>
+                <Button Style="{StaticResource Action}" x:Name="StopButton" Content="Beenden" Background="#AA2534" Foreground="White" Click="StopClick" Visibility="Collapsed" Padding="14,6" DockPanel.Dock="Right"/>
+                <TextBlock x:Name="KeyboardStatus" Visibility="Collapsed" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0" Text="Zum Tippen ins Bild klicken"/>
+                <Button x:Name="Full" Content="Vollbild (F11)" Click="FullClick" Visibility="Collapsed" HorizontalAlignment="Left" Padding="14,6"/>
+            </DockPanel>
+        </StackPanel>
+    </Grid>
+</Window>
+
+
+
+
+

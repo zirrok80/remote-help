@@ -1,0 +1,56 @@
+﻿# Remote Help – Umsetzungsplan
+
+## Ziel und Annahmen
+
+Zwei feste Windows-10/11-PCs, Hilfe über das Internet. Der Helfer sieht einen freigegebenen Monitor und bedient Maus und Tastatur. Falls das Bild bereits über einen Videoanruf kommt, kann die Bildübertragung entfallen. Dann brauchen wir eine kalibrierte Fläche für die Mausposition.
+
+Kein Ton, keine Zwischenablage, kein Dateitransfer, kein Hintergrunddienst und kein unbeaufsichtigter Zugriff.
+
+## Ablauf
+
+1. Einmalig Tailscale auf beiden PCs installieren und anmelden. Nur dem Helfer Zugriff auf den Ziel-PC am benötigten TCP-Port erlauben. Die Apps über gegenseitig geprüfte Zertifikate koppeln. Danach Tailscale auf beiden Geräten trennen.
+2. Beim Öffnen bleibt Remote Help offline. Erst »Hilfe erhalten« am Ziel-PC und »Hilfe geben« beim Helfer aktivieren jeweils lokal die Verbindung zu Tailscale. Beide Seiten zeigen den Status und bieten »Abbrechen« an.
+3. Der Ziel-PC wartet auf die Anfrage des gekoppelten Helfers. Die andere Person wählt einen Monitor und bestätigt die Freigabe für Bildschirm, Maus und Tastatur. Erst dann beginnt die Fernsteuerung.
+4. Ein Klick ins Fernbild aktiviert die Tastatur. Eine Anzeige zeigt, wohin Eingaben gehen. Beim Fokuswechsel endet die Weiterleitung. Mausbewegungen, Links- und Rechtsklick, Doppelklick, Ziehen und Scrollen werden im Bild übertragen.
+5. Beide Seiten können die Sitzung beenden. Am Ziel-PC bleiben eine sichtbare Stoppleiste und ein lokales Tastenkürzel verfügbar. Der Stoppbereich ist für Fernklicks gesperrt. Jede neue Sitzung braucht eine neue Freigabe.
+
+## Tailscale nur während der Hilfe
+
+Kein Cloudflare, eigener Server oder zusätzlicher TURN-Dienst. Tailscale kann eigene Vermittlungsserver nutzen. Der Windows-Dienst darf installiert und im Hintergrund aktiv bleiben. Entscheidend ist der getrennte Netzwerkstatus außerhalb der Hilfe.
+
+- Vor dem Verbindungsversuch den lokalen Status mit „tailscale status --json“ prüfen. Bei unklarem Status abbrechen. Bei Bedarf „tailscale up“ ausführen und Bereitschaft prüfen. Erforderliche Anmeldung oder fehlende Rechte verständlich anzeigen.
+- Bei Ablehnung, Abbruch, Zeitüberschreitung, Sitzungsende, Verbindungsverlust oder Schließen die eigene Verbindung mit „tailscale down“ trennen und den Status prüfen. Fehler sichtbar melden. Bereits vorher aktive Tailscale-Verbindungen unverändert lassen und darauf hinweisen.
+- Einen lokalen Hilfsprozess für die Dauer der Sitzung vorsehen, der bei Absturz der App die Trennung übernimmt. Nach Stromausfall kann die Verbindung beim Neustart bestehen bleiben. Neustartverhalten prüfen und dokumentieren.
+
+## Entwicklung und Tests mit einem Rechner
+
+1. **Rechner prüfen** – Windows-Edition, Virtualisierung, CPU, freien Arbeitsspeicher, Plattenplatz und vorhandene VM-Software prüfen. Danach Hyper-V, VMware Workstation oder VirtualBox auswählen und Windows-Lizenz oder Evaluierung für die VM klären.
+2. **Testumgebung einrichten** – Der physische PC übernimmt die Helferrolle. Eine dauerhafte Windows-11-VM erhält Hilfe. Richtwerte sind 4 virtuelle Kerne, 8 GB RAM, 80 GB dynamischer Speicher und 1920 × 1080 Pixel. Ein privates virtuelles Netzwerk verbindet Host und VM. NAT ermöglicht Internetzugriff. Nach der Grundeinrichtung einen Sicherungspunkt anlegen.
+3. **Entwicklungsmodus** – Nur in Entwicklungsbuilds direkt über das private virtuelle Netzwerk verbinden. Zertifikatsprüfung und Sitzungsfreigabe bleiben aktiv. Bildschirm, Maus, Tastatur und Vollbild bei verschiedenen Auflösungen und Skalierungen prüfen. Verzögerung und Verbindungsabbrüche simulieren.
+4. **Produktivmodus** – Host und VM als separate Tailscale-Geräte anmelden. Ohne lokalen Direktmodus die automatische Verbindung und Trennung mit normalen Benutzerrechten prüfen. Beide Startreihenfolgen, Ablehnung, Abbruch, Absturz und Neustart testen. Nach jeder Sitzung auf beiden Seiten den Netzwerkstatus kontrollieren. Bei einem mehrstündigen Test Bildverzögerung, CPU- und RAM-Verbrauch sowie Verbindungsabbrüche erfassen.
+5. **Abschlusstest** – Die VM teilt sich den Internetanschluss mit dem Host. Deshalb mit der anderen Person über Vodafone DSL und Telekom DSL erneut testen. Verbindungsart (direkt oder Tailscale-Relay), Latenz, Bildqualität und Stabilität über mehrere Stunden prüfen.
+
+## Technische Umsetzung und Etappen
+
+Ein C#-Projekt mit .NET 10 und WPF, zwei Startmodi und gemeinsamer Protokollbibliothek. Getrennte Startverknüpfungen vereinfachen die Bedienung.
+
+1. **Lokaler Prototyp** – Windows.Graphics.Capture mit Systemauswahl, Vorschau eines Monitors, zunächst JPEG mit maximal 1280 Pixel Breite und 8 Bildern pro Sekunde. Nur das neueste Bild vorhalten. Lesbarkeit kleiner Menüs prüfen.
+2. **Verbindung** – Zuerst im privaten VM-Netz testen, danach über Tailscale. TCP mit SslStream und gegenseitiger Zertifikatsprüfung. Fingerabdrücke bei der Einrichtung telefonisch abgleichen. Nur an die vorgesehene Netzwerkschnittstelle binden. Nachrichten nach Typ und Länge begrenzen. Vor Freigabe weder Bilder senden noch Eingaben annehmen.
+3. **Maussteuerung** – Position relativ zum dargestellten Bild zwischen 0 und 1 übertragen. Leere Ränder ignorieren. Auf physische Pixel des gewählten Monitors umrechnen und mit SendInput ausführen. Bewegungen zusammenfassen, Reihenfolge der Tastenereignisse erhalten. Nur definierte Mausaktionen zulassen.
+4. **Tastatur** – Nur Eingaben im fokussierten Fernbild verarbeiten. Text einschließlich Umlauten und AltGr-Zeichen als Unicode übertragen. Für Navigation, Funktionstasten und Kombinationen wie Strg+A oder Strg+Z Tastendrücke und Loslassen getrennt über SendInput abbilden. Doppelte Texteingaben vermeiden. Keine Tasten protokollieren. Bei Fokusverlust alle vom Helfer gehaltenen Tasten auf dem Zielgerät freigeben.
+5. **Sitzungsende** – Bei Stopp, ausbleibendem Lebenszeichen, Bildausfall, Bildschirmsperre oder Monitorwechsel Eingaben sperren, alle vom Helfer gehaltenen Maus- und Tastaturtasten freigeben, Aufnahme schließen und Verbindung trennen. Keine Bildaufzeichnung. Keine automatische Wiederaufnahme.
+6. **Praxistest** – Zwei PCs in verschiedenen Netzen. Bei 100 %, 125 % und 150 % Skalierung Ecken anklicken, Fenster ziehen und scrollen. Verbindung während des Ziehens und bei gedrückter Strg-Taste trennen. Umlaute, ß, @, Pfeiltasten und Strg+Z testen. Nach Fokuswechsel prüfen, dass lokale Eingaben lokal bleiben und keine Taste hängen bleibt. Unbekannte Gegenstelle und abgelehnte Anfrage testen. Prüfen, dass vor Zustimmung und nach Stopp keine Bilder oder Eingaben durchkommen.
+7. **Auslieferung** – Eigenständig lauffähige Windows-x64-Version und kurze Anleitung für beide Personen. Tailscale bleibt eine separate Installation.
+
+## Grenzen und Entscheidungen
+
+Die App läuft mit normalen Benutzerrechten. Erhöhte Programme und UAC-Dialoge können lokale Bedienung erfordern. Wer die Maus steuern kann, kann auch Dateien löschen oder die Bildschirmtastatur öffnen. Die Person sollte während der Sitzung anwesend bleiben.
+
+Zunächst die Verzögerung und Bandbreite bei typischen Hilfsaufgaben messen. Bei störender Verzögerung Auflösung und JPEG-Qualität anpassen und bei Bedarf H.264 prüfen.
+
+## Referenzen
+
+- [Microsoft – Bildschirmaufnahme](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture)
+- [Microsoft – SendInput und Berechtigungsgrenzen](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+- [Tailscale – Gerätefreigabe](https://tailscale.com/kb/1084/sharing)
+- [Tailscale – Kommandozeile](https://tailscale.com/docs/reference/tailscale-cli)

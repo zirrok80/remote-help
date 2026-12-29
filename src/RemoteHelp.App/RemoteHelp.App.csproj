@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\RemoteHelp.Core\RemoteHelp.Core.csproj" />
+    <ProjectReference Include="..\RemoteHelp.Network\RemoteHelp.Network.csproj" />
+    <ProjectReference Include="..\RemoteHelp.Windows\RemoteHelp.Windows.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(HelpRole)' != ''">
+    <AssemblyName>$(HelpRole)</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HelpRole)' != ''">
+    <AssemblyMetadata Include="HelpPin" Value="$(HelpPin)" />
+    <AssemblyMetadata Include="HelpHost" Value="$(HelpHost)" />
+  </ItemGroup>
+</Project>
+
