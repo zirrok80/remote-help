@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\RemoteHelp.Core\RemoteHelp.Core.csproj" />
@@ -7,6 +7,7 @@
   </ItemGroup>
 
   <PropertyGroup>
+    <Version>1.0.0</Version>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
@@ -16,10 +17,11 @@
 
   <PropertyGroup Condition="'$(HelpRole)' != ''">
     <AssemblyName>$(HelpRole)</AssemblyName>
+    <ApplicationIcon>$(HelpRole).ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup Condition="'$(HelpRole)' != ''">
+    <AssemblyMetadata Include="UpdatePin" Value="$(UpdatePin)" />
     <AssemblyMetadata Include="HelpPin" Value="$(HelpPin)" />
     <AssemblyMetadata Include="HelpHost" Value="$(HelpHost)" />
   </ItemGroup>
 </Project>
-

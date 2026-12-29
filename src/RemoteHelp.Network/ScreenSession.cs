@@ -16,7 +16,7 @@ public static class ScreenSession
 
     public static async Task RunAsync(bool viewer, IPAddress address,
         Func<string, Task> confirm, Func<byte[]> capture, Func<byte[], Task> display,
-        Action frameDone, Func<Permission> granted, Action<Permission> setPermission,
+        Action<int> frameDone, Func<Permission> granted, Action<Permission> setPermission,
         Func<RemoteInput[]> drain, Action<RemoteInput> apply, CancellationToken stop, string? pin = null)
     {
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -46,7 +46,7 @@ public static class ScreenSession
         var ready = ReadReadyAsync(tls, setup.Token);
         await await Task.WhenAny(approval, ready);
         await approval.WaitAsync(setup.Token);
-        await tls.WriteAsync(new byte[]{2}, setup.Token);
+        await tls.WriteAsync(new byte[]{3}, setup.Token);
         await ready;
 
         Permission enabled = viewer ? Permission.View : granted();
@@ -73,7 +73,7 @@ public static class ScreenSession
     }
 
     private static async Task TransferFramesAsync(Stream tls, bool viewer, SemaphoreSlim acknowledged,
-        Func<byte[]> capture, Func<byte[], Task> display, Action frameDone, CancellationToken stop)
+        Func<byte[]> capture, Func<byte[], Task> display, Action<int> frameDone, CancellationToken stop)
     {
         byte[] header = new byte[4];
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(67));
@@ -82,26 +82,29 @@ public static class ScreenSession
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             var token = timeout.Token;
+            int bytes;
             if (viewer)
             {
                 await tls.ReadExactlyAsync(header, token);
                 int size = BinaryPrimitives.ReadInt32BigEndian(header);
-                if (size is < 1 or > MaxFrame) throw new InvalidDataException("Ungültige Bildgröße.");
-                byte[] jpeg = new byte[size];
-                await tls.ReadExactlyAsync(jpeg, token);
-                await display(jpeg);
+                if (size is < 0 or > MaxFrame) throw new InvalidDataException("Ungültige Bildgröße.");
+                byte[] packet = new byte[size];
+                await tls.ReadExactlyAsync(packet, token);
+                await display(packet);
+                bytes = size;
                 acknowledged.Release();
             }
             else
             {
-                byte[] jpeg = capture();
-                BinaryPrimitives.WriteInt32BigEndian(header, jpeg.Length);
+                byte[] packet = capture();
+                bytes = packet.Length;
+                BinaryPrimitives.WriteInt32BigEndian(header, packet.Length);
                 await tls.WriteAsync(header, token);
-                await tls.WriteAsync(jpeg, token);
+                await tls.WriteAsync(packet, token);
                 await acknowledged.WaitAsync(token);
                 await timer.WaitForNextTickAsync(token);
             }
-            frameDone();
+            frameDone(bytes);
         }
     }
 
@@ -181,7 +184,7 @@ public static class ScreenSession
     {
         byte[] message = new byte[1];
         await stream.ReadExactlyAsync(message, token);
-        if (message[0] != 2) throw new InvalidDataException("Ung�ltige Best�tigung.");
+        if (message[0] != 3) throw new InvalidDataException("Ungültige Bestätigung.");
     }
 
     private static async Task<TcpClient> ConnectAsync(IPAddress address, CancellationToken token)
@@ -214,11 +217,3 @@ public static class ScreenSession
         return await listener.AcceptTcpClientAsync(token);
     }
 }
-
-
-
-
-
-
-
-

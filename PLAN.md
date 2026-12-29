@@ -8,11 +8,21 @@ Kein Ton, keine Zwischenablage, kein Dateitransfer, kein Hintergrunddienst und k
 
 ## Ablauf
 
-1. Einmalig Tailscale auf beiden PCs installieren und anmelden. Nur dem Helfer Zugriff auf den Ziel-PC am benötigten TCP-Port erlauben. Die Apps über gegenseitig geprüfte Zertifikate koppeln. Danach Tailscale auf beiden Geräten trennen.
-2. Beim Öffnen bleibt Remote Help offline. Erst »Hilfe erhalten« am Ziel-PC und »Hilfe geben« beim Helfer aktivieren jeweils lokal die Verbindung zu Tailscale. Beide Seiten zeigen den Status und bieten »Abbrechen« an.
-3. Der Ziel-PC wartet auf die Anfrage des gekoppelten Helfers. Die andere Person wählt einen Monitor und bestätigt die Freigabe für Bildschirm, Maus und Tastatur. Erst dann beginnt die Fernsteuerung.
+1. Einmalig Tailscale auf beiden PCs installieren und anmelden. Der Empfänger baut die Verbindung zum Helfer auf TCP-Port 48128 auf. Die Empfänger-App prüft den eingebetteten Fingerabdruck des Helferzertifikats. Danach Tailscale auf beiden Geräten trennen.
+2. Beim Öffnen prüft Remote Help den lokalen Tailscale-Status und sucht auf GitHub nach einer neuen Version. Erst der Klick zum Starten der Hilfe aktiviert Tailscale.
+3. Der Empfänger gibt seinen Hauptbildschirm, Maus und Tastatur per Klick auf »Hilfe starten« frei. Björn bestätigt die eingehende Anfrage am Helfer-PC.
 4. Ein Klick ins Fernbild aktiviert die Tastatur. Eine Anzeige zeigt, wohin Eingaben gehen. Beim Fokuswechsel endet die Weiterleitung. Mausbewegungen, Links- und Rechtsklick, Doppelklick, Ziehen und Scrollen werden im Bild übertragen.
-5. Beide Seiten können die Sitzung beenden. Am Ziel-PC bleiben eine sichtbare Stoppleiste und ein lokales Tastenkürzel verfügbar. Der Stoppbereich ist für Fernklicks gesperrt. Jede neue Sitzung braucht eine neue Freigabe.
+5. Beide Seiten können die Sitzung beenden. Das minimierbare Freigabefenster ist über die Taskleiste erreichbar. Der Stoppbereich ist für Fernklicks gesperrt. Jede neue Sitzung braucht eine neue Freigabe.
+
+## Einrichtung beim Empfänger
+
+Björn erstellt einen kurzlebigen, einmal verwendbaren Tailscale Auth Key mit eigenem Geräte-Tag. Der Einrichtungsassistent übergibt den Schlüssel über eine kurzlebige Windows-Pipe an Tailscale. Die echte Ersteinrichtung mit einem getaggten Gerät ist noch zu testen. Vorher die effektiven Zugriffsregeln einschließlich allgemeiner Freigaben prüfen und den Zugriff des Tags auf den Helfer-PC ZIRRO über TCP 48128 beschränken. Den Schlüssel ausschließlich bei der Einrichtung verwenden und aus Dateien, Logs, Git und Prozessargumenten heraushalten. Die Freigabe jeder einzelnen Sitzung durch den Empfänger bleibt erforderlich.
+
+## Versionen und Updates
+
+Die Version steht in src/RemoteHelp.App/RemoteHelp.App.csproj. Vor jedem Release die Versionsnummer erhöhen und Publish.ps1 unter demselben Windows-Benutzer starten. Die beiden Zertifikate im Benutzerzertifikatsspeicher für Fernhilfe und Updates müssen erhalten bleiben. Ein Schlüsselwechsel erfordert die manuelle Verteilung neuer EXE-Dateien.
+
+Beide EXE-Dateien und die zwei zugehörigen JSON-Dateien aus dist/vVERSION als gemeinsames GitHub-Release veröffentlichen. Die Programme prüfen beim Start die signierten Metadaten unter releases/latest/download. Ein Klick installiert die neue Version außerhalb einer Sitzung. Die App prüft die SHA-256-Summe vor dem Austausch und legt die vorherige EXE im Programmordner mit Endung .previous ab. Die Signatur betrifft die Update-Metadaten. Beim ersten Download die veröffentlichten Prüfsummen vergleichen.
 
 ## Tailscale nur während der Hilfe
 
@@ -34,7 +44,7 @@ Kein Cloudflare, eigener Server oder zusätzlicher TURN-Dienst. Tailscale kann e
 
 Ein C#-Projekt mit .NET 10 und WPF, zwei Startmodi und gemeinsamer Protokollbibliothek. Getrennte Startverknüpfungen vereinfachen die Bedienung.
 
-1. **Lokaler Prototyp** – Windows.Graphics.Capture mit Systemauswahl, Vorschau eines Monitors, zunächst JPEG mit maximal 1280 Pixel Breite und 8 Bildern pro Sekunde. Nur das neueste Bild vorhalten. Lesbarkeit kleiner Menüs prüfen.
+1. **Bildübertragung** – Der Hauptbildschirm wird über GDI mit bis zu 1920 × 1080 Pixeln und rund 15 Abtastungen pro Sekunde erfasst. Nach dem Startbild folgt pro Änderung ein Bildausschnitt. Kleine Ausschnitte übertragen wir als PNG, größere als JPEG. Bei Stillstand bestätigt die Gegenseite nur das Lebenszeichen. Beide Programme müssen dieselbe Protokollversion verwenden.
 2. **Verbindung** – Zuerst im privaten VM-Netz testen, danach über Tailscale. TCP mit SslStream und gegenseitiger Zertifikatsprüfung. Fingerabdrücke bei der Einrichtung telefonisch abgleichen. Nur an die vorgesehene Netzwerkschnittstelle binden. Nachrichten nach Typ und Länge begrenzen. Vor Freigabe weder Bilder senden noch Eingaben annehmen.
 3. **Maussteuerung** – Position relativ zum dargestellten Bild zwischen 0 und 1 übertragen. Leere Ränder ignorieren. Auf physische Pixel des gewählten Monitors umrechnen und mit SendInput ausführen. Bewegungen zusammenfassen, Reihenfolge der Tastenereignisse erhalten. Nur definierte Mausaktionen zulassen.
 4. **Tastatur** – Nur Eingaben im fokussierten Fernbild verarbeiten. Text einschließlich Umlauten und AltGr-Zeichen als Unicode übertragen. Für Navigation, Funktionstasten und Kombinationen wie Strg+A oder Strg+Z Tastendrücke und Loslassen getrennt über SendInput abbilden. Doppelte Texteingaben vermeiden. Keine Tasten protokollieren. Bei Fokusverlust alle vom Helfer gehaltenen Tasten auf dem Zielgerät freigeben.

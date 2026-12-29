@@ -52,6 +52,62 @@ public sealed class TailscaleSession
 
     private static string? State(JsonElement status) => status.GetProperty("BackendState").GetString();
 
+    public static async Task<string> InstallationAsync(CancellationToken token)
+    {
+        if (!File.Exists(Cli)) return "Missing";
+        return State(await StatusAsync(token)) ?? "Unknown";
+    }
+
+    public static async Task RegisterAsync(string key, CancellationToken token)
+    {
+        if (await InstallationAsync(token) != "NeedsLogin")
+            throw new InvalidOperationException("Bitte den Gerätestatus erneut prüfen.");
+        if (!key.StartsWith("tskey-auth-", StringComparison.Ordinal) || key.Any(char.IsWhiteSpace))
+            throw new ArgumentException("Bitte den vollständigen Einrichtungsschlüssel einfügen.");
+
+        // Pass a current-user-only pipe path to the CLI. The secret never enters the command line.
+        string name = "RemoteHelp-" + Guid.NewGuid().ToString("N");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(18));
+        await using var pipe = new System.IO.Pipes.NamedPipeServerStream(name, System.IO.Pipes.PipeDirection.Out,
+            1, System.IO.Pipes.PipeTransmissionMode.Byte,
+            System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+        var login = RunAsync(@"up --timeout=15s --auth-key=file:\\.\pipe\" + name, limit.Token);
+        bool supplied = false;
+        try
+        {
+            var reading = pipe.WaitForConnectionAsync(limit.Token);
+            if (await Task.WhenAny(reading, login) == login)
+            {
+                await login;
+                throw new InvalidOperationException("Tailscale hat den Schlüssel nicht angefordert.");
+            }
+            await reading;
+            byte[] secret = System.Text.Encoding.UTF8.GetBytes(key);
+            try
+            {
+                await pipe.WriteAsync(secret, limit.Token);
+                supplied = true;
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(secret);
+                pipe.Close();
+            }
+            await login;
+        }
+        finally
+        {
+            limit.Cancel();
+            if (!login.IsCompletedSuccessfully)
+            {
+                try { await login; } catch { /* Preserve the original registration error. */ }
+            }
+            if (supplied && State(await StatusAsync(CancellationToken.None)) == "Running")
+                await DisconnectOwnedAsync();
+        }
+    }
+
     public async Task<IPAddress> ConnectAsync(bool listen, string name, CancellationToken token)
     {
         var status = await StatusAsync(token);
@@ -120,4 +176,3 @@ public sealed class TailscaleSession
 
     }
 }
-
