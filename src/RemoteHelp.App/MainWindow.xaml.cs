@@ -177,6 +177,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            linked.Cancel();
             if (vpn != null)
             {
                 StopButton.IsEnabled = false;
@@ -204,6 +205,9 @@ public partial class MainWindow : Window
     private async Task ShareAsync(bool viewer, IPAddress ip, CancellationToken token)
     {
         using var mouse = new MouseControl();
+        var transfer = new ClipboardSession(Dispatcher, viewer, new System.Windows.Interop.WindowInteropHelper(this).Handle,
+            message => KeyboardStatus.Text = message, token);
+        clipboard = transfer;
         Permission allowed = Permission.View;
         int frames = 0;
         var clock = new Stopwatch();
@@ -312,7 +316,7 @@ public partial class MainWindow : Window
                 StopButton.Background = new SolidColorBrush(Color.FromRgb(186, 39, 65));
                 StopButton.Content = "Hilfe beenden";
                 if (Role == "Empfänger")
-                    Result.Text = HelperDisplayName + " sieht deinen Bildschirm und kann Maus und Tastatur bedienen.";
+                    Result.Text = HelperDisplayName + " sieht deinen Bildschirm und kann Maus und Tastatur bedienen sowie Text und Dateien kopieren.";
                 controlling = viewer && enabled.HasFlag(Permission.Mouse);
                 keyboardAllowed = viewer && enabled.HasFlag(Permission.Keyboard);
                 KeyboardStatus.Visibility = keyboardAllowed ? Visibility.Visible : Visibility.Collapsed;
@@ -322,13 +326,18 @@ public partial class MainWindow : Window
             e => Dispatcher.Invoke(() =>
             {
                 token.ThrowIfCancellationRequested();
+                if (e.Action == InputAction.Copy)
+                {
+                    _ = transfer.SendAsync(e.X);
+                    return;
+                }
                 if (e.Action is InputAction.Key or InputAction.Text)
                 {
                     KeyboardControl.Apply(e, new System.Windows.Interop.WindowInteropHelper(this).Handle);
                     return;
                 }
                 mouse.Apply(e, new System.Windows.Interop.WindowInteropHelper(this).Handle);
-            }), token, Role == null ? null : Metadata("HelpPin")), token);
+            }), transfer.Channel, token, Role == null ? null : Metadata("HelpPin")), token);
     }
 
     private async Task WaitForApproval(Task pending, CancellationToken token)
@@ -367,6 +376,7 @@ public partial class MainWindow : Window
         KeyboardStatus.Visibility = Visibility.Collapsed;
         AllowKeyboard.IsChecked = AllowMouse.IsChecked = false;
         Picture.ReleaseMouseCapture();
+        clipboard = null;
         pendingEvents.Clear();
         Picture.Source = null;
         approval = null;

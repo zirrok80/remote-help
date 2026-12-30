@@ -1,6 +1,6 @@
-namespace RemoteHelp.Core;
+﻿namespace RemoteHelp.Core;
 
-public enum InputAction : byte { Move, LeftDown, LeftUp, RightDown, RightUp, Wheel, Release, Text, Key }
+public enum InputAction : byte { Move, LeftDown, LeftUp, RightDown, RightUp, Wheel, Release, Text, Key, Copy }
 [Flags]
 public enum Permission : byte { View = 0, Mouse = 1, Keyboard = 2 }
 

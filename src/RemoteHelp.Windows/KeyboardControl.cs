@@ -19,7 +19,7 @@ public static class KeyboardControl
     private static extern uint SendInput(uint count, Input[] events, int size);
 
     [DllImport("user32.dll")]
-    private static extern nint GetForegroundWindow();
+    public static extern nint GetForegroundWindow();
 
     public static void Apply(RemoteInput input, nint controlWindow)
     {

@@ -4,7 +4,15 @@
 
 Zwei feste Windows-10/11-PCs, Hilfe über das Internet. Der Helfer sieht einen freigegebenen Monitor und bedient Maus und Tastatur. Falls das Bild bereits über einen Videoanruf kommt, kann die Bildübertragung entfallen. Dann brauchen wir eine kalibrierte Fläche für die Mausposition.
 
-Kein Ton, keine Zwischenablage, kein Dateitransfer, kein Hintergrunddienst und kein unbeaufsichtigter Zugriff.
+Kein Ton, kein Hintergrunddienst und kein unbeaufsichtigter Zugriff.
+
+## Zwischenablage ab 1.2.0
+
+Beide PCs benötigen die neue Version und eine aktive Sitzung mit Tastaturfreigabe. Lokal kopieren und im Fernbild Strg+V drücken, oder im Fernbild eine Auswahl mit Strg+C kopieren, die Bestätigung abwarten und lokal einfügen. Kein fortlaufender Abgleich. Der Helfer kann so auch Dateien vom freigegebenen PC erhalten.
+
+Unterstützt werden Klartext oder bis zu 100 lokale Dateien mit eindeutigen Namen (32 MiB insgesamt einschließlich Metadaten). Keine Ordner, Netzwerkpfade oder Verknüpfungen über Reparse Points. Empfangene Dateien liegen für das Einfügen im Windows-Temp-Verzeichnis unter RemoteHelp-… und können dort nach der Sitzung verbleiben. Während der Übertragung das Zielfenster nicht wechseln.
+
+Protokoll- und Dateitests: dotnet run --project tests/Clipboard
 
 ## Ablauf
 

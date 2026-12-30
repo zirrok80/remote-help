@@ -17,7 +17,7 @@ public static class ScreenSession
     public static async Task RunAsync(bool viewer, IPAddress address,
         Func<string, Task> confirm, Func<byte[]> capture, Func<byte[], Task> display,
         Action<int> frameDone, Func<Permission> granted, Action<Permission> setPermission,
-        Func<RemoteInput[]> drain, Action<RemoteInput> apply, CancellationToken stop, string? pin = null)
+        Func<RemoteInput[]> drain, Action<RemoteInput> apply, ClipboardChannel clipboard, CancellationToken stop, string? pin = null)
     {
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(stop);
         setup.CancelAfter(TimeSpan.FromMinutes(2));
@@ -46,7 +46,7 @@ public static class ScreenSession
         var ready = ReadReadyAsync(tls, setup.Token);
         await await Task.WhenAny(approval, ready);
         await approval.WaitAsync(setup.Token);
-        await tls.WriteAsync(new byte[]{3}, setup.Token);
+        await tls.WriteAsync(new byte[]{5}, setup.Token);
         await ready;
 
         Permission enabled = viewer ? Permission.View : granted();
@@ -64,16 +64,16 @@ public static class ScreenSession
         using var session = CancellationTokenSource.CreateLinkedTokenSource(stop);
         using var acknowledged = new SemaphoreSlim(0, 1);
         var input = viewer
-            ? SendInputAsync(tls, acknowledged, drain, session.Token)
-            : ReceiveInputAsync(tls, acknowledged, enabled, apply, session.Token);
-        var frames = TransferFramesAsync(tls, viewer, acknowledged, capture, display, frameDone, session.Token);
+            ? SendInputAsync(tls, acknowledged, drain, clipboard, session.Token)
+            : ReceiveInputAsync(tls, acknowledged, enabled, apply, clipboard, session.Token);
+        var frames = TransferFramesAsync(tls, viewer, acknowledged, capture, display, frameDone, clipboard, enabled, session.Token);
         await Task.WhenAny(input, frames);
         session.Cancel();
         await Task.WhenAll(input, frames);
     }
 
     private static async Task TransferFramesAsync(Stream tls, bool viewer, SemaphoreSlim acknowledged,
-        Func<byte[]> capture, Func<byte[], Task> display, Action<int> frameDone, CancellationToken stop)
+        Func<byte[]> capture, Func<byte[], Task> display, Action<int> frameDone, ClipboardChannel clipboard, Permission enabled, CancellationToken stop)
     {
         byte[] header = new byte[4];
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(67));
@@ -85,6 +85,7 @@ public static class ScreenSession
             int bytes;
             if (viewer)
             {
+                await clipboard.ReadAsync(tls, enabled.HasFlag(Permission.Keyboard), token);
                 await tls.ReadExactlyAsync(header, token);
                 int size = BinaryPrimitives.ReadInt32BigEndian(header);
                 if (size is < 0 or > MaxFrame) throw new InvalidDataException("Ungültige Bildgröße.");
@@ -96,6 +97,7 @@ public static class ScreenSession
             }
             else
             {
+                await clipboard.WriteAsync(tls, token);
                 byte[] packet = capture();
                 bytes = packet.Length;
                 BinaryPrimitives.WriteInt32BigEndian(header, packet.Length);
@@ -108,9 +110,9 @@ public static class ScreenSession
         }
     }
 
-    // Zero confirms one displayed frame. Other packets contain up to 64 ordered input events.
+    // 0 confirms a frame, 1–64 count ordered input events, 65 carries a clipboard chunk.
     private static async Task SendInputAsync(Stream tls, SemaphoreSlim acknowledged,
-        Func<RemoteInput[]> drain, CancellationToken token)
+        Func<RemoteInput[]> drain, ClipboardChannel clipboard, CancellationToken token)
     {
         byte[] confirmation = [0];
         while (!token.IsCancellationRequested)
@@ -118,10 +120,10 @@ public static class ScreenSession
             if (await acknowledged.WaitAsync(16, token))
                 await tls.WriteAsync(confirmation, token);
             var events = drain();
-            if (events.Length == 0) continue;
+            if (events.Length == 0 && !clipboard.Busy) continue;
             using var buffer = new MemoryStream();
             using var writer = new BinaryWriter(buffer);
-            writer.Write((byte)events.Length);
+            if (events.Length > 0) writer.Write((byte)events.Length);
             foreach (var e in events)
             {
                 writer.Write((byte)e.Action);
@@ -129,12 +131,17 @@ public static class ScreenSession
                 writer.Write(e.Y);
                 writer.Write(e.Delta);
             }
-            await tls.WriteAsync(buffer.ToArray(), token);
+            if (events.Length > 0) await tls.WriteAsync(buffer.ToArray(), token);
+            if (clipboard.Busy)
+            {
+                await tls.WriteAsync(new byte[] { 65 }, token);
+                await clipboard.WriteAsync(tls, token);
+            }
         }
     }
 
     private static async Task ReceiveInputAsync(Stream tls, SemaphoreSlim acknowledged,
-        Permission enabled, Action<RemoteInput> apply, CancellationToken token)
+        Permission enabled, Action<RemoteInput> apply, ClipboardChannel clipboard, CancellationToken token)
     {
         byte[] count = new byte[1];
         while (!token.IsCancellationRequested)
@@ -143,6 +150,11 @@ public static class ScreenSession
             if (count[0] == 0)
             {
                 acknowledged.Release();
+                continue;
+            }
+            if (count[0] == 65)
+            {
+                await clipboard.ReadAsync(tls, enabled.HasFlag(Permission.Keyboard), token);
                 continue;
             }
             if (count[0] > 64) throw new InvalidDataException();
@@ -155,12 +167,13 @@ public static class ScreenSession
                 var action = (InputAction)reader.ReadByte();
                 var required = action switch
                 {
-                    InputAction.Text or InputAction.Key => Permission.Keyboard,
+                    InputAction.Text or InputAction.Key or InputAction.Copy => Permission.Keyboard,
                     >= InputAction.Move and <= InputAction.Release => Permission.Mouse,
                     _ => throw new InvalidDataException()
                 };
                 if (!enabled.HasFlag(required)) throw new InvalidDataException();
-                apply(new RemoteInput(action, reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadInt16()));
+                var input = new RemoteInput(action, reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadInt16());
+                apply(input);
             }
         }
     }
@@ -184,7 +197,7 @@ public static class ScreenSession
     {
         byte[] message = new byte[1];
         await stream.ReadExactlyAsync(message, token);
-        if (message[0] != 3) throw new InvalidDataException("Ungültige Bestätigung.");
+        if (message[0] != 5) throw new InvalidDataException("Bitte auf beiden PCs dieselbe Version starten.");
     }
 
     private static async Task<TcpClient> ConnectAsync(IPAddress address, CancellationToken token)

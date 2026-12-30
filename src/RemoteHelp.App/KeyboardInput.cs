@@ -6,6 +6,7 @@ namespace RemoteHelp.App;
 
 public partial class MainWindow
 {
+    private ClipboardSession? clipboard;
     private bool keyboardAllowed;
     private bool CanType => keyboardAllowed && IsActive && Picture.IsKeyboardFocused;
 
@@ -29,6 +30,14 @@ public partial class MainWindow
         if (!CanType || e.Key == Key.F11 || (e.Key == Key.Escape && WindowStyle == WindowStyle.None)) return;
         var mods = Keyboard.Modifiers;
         if ((mods & (ModifierKeys.Alt | ModifierKeys.Windows)) != 0) return;
+        if (mods == ModifierKeys.Control && e.Key is Key.C or Key.V && clipboard != null)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (e.Key == Key.V) _ = clipboard.SendAsync();
+            else if (clipboard.RequestCopy() is { } copy) Enqueue(copy);
+            return;
+        }
         bool ctrl = mods.HasFlag(ModifierKeys.Control);
         int key = KeyInterop.VirtualKeyFromKey(e.Key);
         bool command = key is 8 or 9 or 13 or 27 or (>= 33 and <= 40) or 45 or 46 or (>= 112 and <= 123);
